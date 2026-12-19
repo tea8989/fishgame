@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>곱셈구구 냠냠 물고기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Jua', sans-serif;
+      background-color: #0284c7;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+      touch-action: none;
+    }
+    /* 버튼 입체 효과 */
+    .btn-bouncy {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2), 0 10px 20px rgba(0, 0, 0, 0.25);
+    }
+    .btn-bouncy:active {
+      transform: translateY(4px) scale(0.97);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2), 0 4px 10px rgba(0, 0, 0, 0.2);
+    }
+    /* 미션 배너 둥둥 애니메이션 */
+    @keyframes popIn {
+      0% { transform: translate(-50%, -25px) scale(0.85); opacity: 0; }
+      100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+    }
+    .animate-pop-in {
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    @keyframes pulseFast {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+    }
+    .animate-pulse-fast {
+      animation: pulseFast 0.5s ease-in-out infinite;
+    }
+    /* 피드백 토스트 */
+    @keyframes floatToast {
+      0% { transform: translate(-50%, -50%) scale(0.75); opacity: 0; }
+      15% { transform: translate(-50%, -50%) scale(1.05); opacity: 1; }
+      85% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(0.95); opacity: 0; }
+    }
+    .toast-active {
+      animation: floatToast 2.8s ease forwards;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-sky-600">
+
+  <!-- 게임 캔버스 (클릭 시 포커스 확보) -->
+  <canvas id="gameCanvas" tabindex="0" aria-label="곱셈구구 물고기 게임 화면"></canvas>
+
+  <!-- 상단 HUD (점수, 별, 하트, 진행도, 소리 토글) -->
+  <div id="hud" class="pointer-events-none absolute top-0 left-0 right-0 z-10 flex items-start justify-between p-3 sm:p-4 gap-2 hidden">
+    <!-- 왼쪽: 점수 & 별 & 하트 -->
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+      <div class="bg-white/90 backdrop-blur border-4 border-sky-300 rounded-full px-4 py-1.5 shadow-lg flex items-center gap-1.5">
+        <span class="text-xl sm:text-2xl">🏆</span>
+        <span id="scoreText" class="text-xl sm:text-2xl text-sky-900">0점</span>
+      </div>
+      <div class="bg-white/90 backdrop-blur border-4 border-amber-300 rounded-full px-4 py-1.5 shadow-lg flex items-center gap-1.5">
+        <span class="text-xl sm:text-2xl">⭐</span>
+        <span id="starText" class="text-xl sm:text-2xl text-amber-600">0</span>
+      </div>
+      <div class="bg-white/90 backdrop-blur border-4 border-rose-300 rounded-full px-3 py-1.5 shadow-lg flex items-center gap-1" id="heartsBox">
+        <span class="text-xl sm:text-2xl">❤️❤️❤️</span>
+      </div>
+    </div>
+
+    <!-- 오른쪽: 미션 진행도 & 소리 토글 -->
+    <div class="flex items-center gap-2">
+      <div class="bg-white/90 backdrop-blur border-4 border-emerald-300 rounded-full px-4 py-1.5 shadow-lg text-lg sm:text-xl text-emerald-800">
+        문제 <span id="progressText">0</span>/10
+      </div>
+      <button id="muteBtn" type="button" class="pointer-events-auto btn-bouncy bg-white/95 border-4 border-sky-300 rounded-full w-12 h-12 flex items-center justify-center text-2xl shadow-lg cursor-pointer" aria-label="소리 켜기 또는 끄기">
+        🔊
+      </button>
+    </div>
+  </div>
+
+  <!-- 미션 문제 & 10초 타이머 배너 (미션 중에만 표시) -->
+  <div id="missionBanner" class="pointer-events-none absolute top-16 sm:top-20 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-xl hidden">
+    <div class="animate-pop-in bg-gradient-to-b from-amber-50 to-amber-100 border-[5px] border-amber-400 rounded-3xl px-5 py-3 shadow-2xl text-center">
+      <div class="flex items-center justify-center gap-2 text-amber-800 text-base sm:text-xl">
+        <span>🎯</span>
+        <span>곱셈구구의 알맞은 답을 찾아라!</span>
+      </div>
+      <div class="mt-1 flex items-center justify-center gap-4 sm:gap-6">
+        <div id="missionQuestion" class="text-3xl sm:text-5xl text-sky-900 tracking-wide">
+          2 × 4 = ?
+        </div>
+        <div id="timerBadge" class="bg-rose-500 text-white border-4 border-white rounded-2xl px-3 sm:px-4 py-1 text-2xl sm:text-3xl shadow-md min-w-[78px]">
+          10초
+        </div>
+      </div>
+      <!-- 타이머 막대 -->
+      <div class="mt-2 h-3 w-full bg-amber-200 rounded-full overflow-hidden border border-amber-300">
+        <div id="timerBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-100" style="width: 100%;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 대기 중 다음 미션 안내 배지 (평소) -->
+  <div id="nextMissionChip" class="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-10 hidden">
+    <div class="bg-white/85 backdrop-blur border-4 border-sky-200 rounded-full px-5 py-2 shadow-lg text-sky-900 text-lg sm:text-xl flex items-center gap-2">
+      <span>🐟</span>
+      <span id="nextMissionText">작은 먹이를 먹으며 기다려요!</span>
+    </div>
+  </div>
+
+  <!-- 정답 / 오답 / 뜰채 피드백 메시지 (중앙 토스트) -->
+  <div id="feedbackToast" class="pointer-events-none absolute top-1/2 left-1/2 z-30 w-[90%] max-w-lg hidden">
+    <div id="feedbackCard" class="rounded-3xl border-[6px] px-6 py-4 text-center shadow-2xl">
+      <div id="feedbackTitle" class="text-2xl sm:text-4xl font-bold"></div>
+      <div id="feedbackSub" class="mt-1 text-lg sm:text-2xl"></div>
+    </div>
+  </div>
+
+  <!-- 시작 화면 오버레이 -->
+  <div id="startOverlay" class="absolute inset-0 z-40 flex items-center justify-center bg-sky-900/45 backdrop-blur-sm p-4">
+    <div class="bg-gradient-to-b from-white to-sky-50 border-[6px] border-sky-300 rounded-[2.5rem] max-w-lg w-full p-6 sm:p-8 text-center shadow-2xl">
+      <div class="text-6xl sm:text-7xl mb-2 animate-bounce">🐠</div>
+      <h1 class="text-4xl sm:text-5xl text-sky-700 tracking-wide">곱셈구구 냠냠 물고기</h1>
+      <p class="mt-3 text-lg sm:text-xl text-sky-900/80 leading-relaxed">
+        귀여운 물고기를 움직여 먹이를 먹고 쑥쑥 커져요!<br>
+        7초마다 나타나는 <strong>미션 진주</strong>에서 알맞은 답을 먹어 보세요.
+      </p>
+
+      <div class="mt-5 bg-sky-100/90 border-4 border-sky-200 rounded-3xl p-4 text-left text-base sm:text-lg text-sky-900 space-y-2">
+        <div>⌨️ <strong>키보드:</strong> 방향키 또는 W, A, S, D</div>
+        <div>👆 <strong>터치·마우스:</strong> 화면을 누르거나 끌면 따라가요!</div>
+        <div>🥅 <strong>조심해요:</strong> 천천히 따라오는 뜰채를 피하세요!</div>
+      </div>
+
+      <button id="startBtn" type="button" class="btn-bouncy mt-6 w-full bg-gradient-to-b from-amber-300 to-amber-500 border-4 border-white rounded-3xl py-4 text-3xl sm:text-4xl text-amber-950 cursor-pointer">
+        🚀 시작하기!
+      </button>
+    </div>
+  </div>
+
+  <!-- 끝 화면 오버레이 -->
+  <div id="endOverlay" class="absolute inset-0 z-40 flex items-center justify-center bg-sky-900/55 backdrop-blur-sm p-4 hidden">
+    <div class="bg-gradient-to-b from-white to-amber-50 border-[6px] border-amber-300 rounded-[2.5rem] max-w-lg w-full p-6 sm:p-8 text-center shadow-2xl">
+      <div id="endEmoji" class="text-6xl sm:text-7xl mb-1">🎉</div>
+      <h2 id="endTitle" class="text-3xl sm:text-4xl text-sky-800">바닷속 탐험 끝!</h2>
+      <p id="endMessage" class="mt-2 text-lg sm:text-2xl text-amber-700"></p>
+
+      <div class="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
+        <div class="bg-sky-100 border-4 border-sky-200 rounded-2xl p-3">
+          <div class="text-sm sm:text-base text-sky-700">최종 점수</div>
+          <div id="finalScore" class="text-2xl sm:text-3xl text-sky-900">0점</div>
+        </div>
+        <div class="bg-amber-100 border-4 border-amber-200 rounded-2xl p-3">
+          <div class="text-sm sm:text-base text-amber-700">모은 별</div>
+          <div id="finalStars" class="text-2xl sm:text-3xl text-amber-600">0개</div>
+        </div>
+        <div class="bg-emerald-100 border-4 border-emerald-200 rounded-2xl p-3">
+          <div class="text-sm sm:text-base text-emerald-700">맞힌 문제</div>
+          <div id="finalCorrect" class="text-2xl sm:text-3xl text-emerald-800">0/10</div>
+        </div>
+      </div>
+
+      <button id="restartBtn" type="button" class="btn-bouncy mt-6 w-full bg-gradient-to-b from-emerald-300 to-emerald-500 border-4 border-white rounded-3xl py-4 text-3xl sm:text-4xl text-emerald-950 cursor-pointer">
+        🔄 다시 하기
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. Web Audio API 효과음 매니저 (외부 파일 없이 귀여운 소리 생성)
+     *************************************************************************/
+    const SoundFX = (() => {
+      let ctx = null;
+      let muted = false;
+
+      function ensureCtx() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(freq, duration, type = 'sine', volume = 0.15, slideTo = null, delay = 0) {
+        if (muted) return;
+        ensureCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo !== null) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        }
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      return {
+        unlock() { ensureCtx(); },
+        toggleMute() {
+          muted = !muted;
+          return muted;
+        },
+        isMuted() { return muted; },
+        eat() {
+          playTone(460, 0.09, 'sine', 0.14, 720);
+        },
+        missionAppear() {
+          playTone(523, 0.12, 'triangle', 0.14, null, 0);
+          playTone(659, 0.16, 'triangle', 0.14, null, 0.09);
+        },
+        correct() {
+          // 맑은 팡파르
+          playTone(523.25, 0.14, 'triangle', 0.18, null, 0);
+          playTone(659.25, 0.14, 'triangle', 0.18, null, 0.1);
+          playTone(783.99, 0.16, 'triangle', 0.18, null, 0.2);
+          playTone(1046.5, 0.38, 'triangle', 0.2, null, 0.32);
+        },
+        wrong() {
+          playTone(260, 0.2, 'sawtooth', 0.1, 180, 0);
+          playTone(210, 0.28, 'sawtooth', 0.1, 140, 0.18);
+        },
+        netHit() {
+          playTone(200, 0.18, 'square', 0.11, 95, 0);
+          playTone(150, 0.22, 'square', 0.1, 80, 0.12);
+        },
+        win() {
+          const notes = [523.25, 587.33, 659.25, 783.99, 1046.5];
+          notes.forEach((n, i) => {
+            playTone(n, i === notes.length - 1 ? 0.5 : 0.16, 'triangle', 0.18, null, i * 0.11);
+          });
+        }
+      };
+    })();
+
+    /*************************************************************************
+     * 2. 곱셈구구 문제 은행 (초등학교 2학년 교과서 수준, 점점 어려워짐)
+     *    1~3번: 2·5·3단 / 4~6번: 4·6단 / 7~10번: 7·8·9단
+     *************************************************************************/
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function generateMissions() {
+      const stages = [
+        [2, 5, 3], // 1번
+        [2, 5, 3], // 2번
+        [2, 5, 3], // 3번
+        [4, 6],    // 4번
+        [4, 6],    // 5번
+        [4, 6],    // 6번
+        [7, 8, 9], // 7번
+        [7, 8, 9], // 8번
+        [7, 8, 9], // 9번
+        [7, 8, 9]  // 10번
+      ];
+
+      const used = new Set();
+      return stages.map((pool, idx) => {
+        let a, b, key;
+        let safety = 0;
+        do {
+          a = pool[randInt(0, pool.length - 1)];
+          b = randInt(2, 9);
+          key = `${a}x${b}`;
+          safety++;
+        } while (used.has(key) && safety < 30);
+        used.add(key);
+
+        const answer = a * b;
+        // 3개의 보기 (정답 1개 + 헷갈리기 쉬운 오답 2개)
+        const optionCount = idx < 3 ? 2 : 3;
+        const opts = new Set([answer]);
+        const candidates = [
+          a * Math.max(1, b - 1),
+          a * (b + 1),
+          answer + (Math.random() < 0.5 ? a : -a),
+          answer + randInt(1, 3),
+          answer - randInt(1, 3)
+        ].filter(n => n > 0 && n !== answer && n <= 99);
+
+        // 후보 섞기
+        candidates.sort(() => Math.random() - 0.5);
+        for (const c of candidates) {
+          if (opts.size >= optionCount) break;
+          opts.add(c);
+        }
+        while (opts.size < optionCount) {
+          const fallback = Math.max(2, answer + randInt(-6, 6));
+          if (fallback !== answer) opts.add(fallback);
+        }
+
+        const choices = Array.from(opts).sort(() => Math.random() - 0.5);
+        return {
+          a,
+          b,
+          answer,
+          choices,
+          reason: `${a} × ${b} = ${answer}이에요. ${a}이(가) ${b}번 더해지면 ${answer}이에요.`
+        };
+      });
+    }
+
+    /*************************************************************************
+     * 3. 캔버스 및 DOM 요소 연결
+     *************************************************************************/
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const hud = document.getElementById('hud');
+    const scoreText = document.getElementById('scoreText');
+    const starText = document.getElementById('starText');
+    const heartsBox = document.getElementById('heartsBox');
+    const progressText = document.getElementById('progressText');
+    const muteBtn = document.getElementById('muteBtn');
+
+    const missionBanner = document.getElementById('missionBanner');
+    const missionQuestion = document.getElementById('missionQuestion');
+    const timerBadge = document.getElementById('timerBadge');
+    const timerBar = document.getElementById('timerBar');
+
+    const nextMissionChip = document.getElementById('nextMissionChip');
+    const nextMissionText = document.getElementById('nextMissionText');
+
+    const feedbackToast = document.getElementById('feedbackToast');
+    const feedbackCard = document.getElementById('feedbackCard');
+    const feedbackTitle = document.getElementById('feedbackTitle');
+    const feedbackSub = document.getElementById('feedbackSub');
+
+    const startOverlay = document.getElementById('startOverlay');
+    const startBtn = document.getElementById('startBtn');
+    const endOverlay = document.getElementById('endOverlay');
+    const restartBtn = document.getElementById('restartBtn');
+    const endEmoji = document.getElementById('endEmoji');
+    const endTitle = document.getElementById('endTitle');
+    const endMessage = document.getElementById('endMessage');
+    const finalScore = document.getElementById('finalScore');
+    const finalStars = document.getElementById('finalStars');
+    const finalCorrect = document.getElementById('finalCorrect');
+
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    /*************************************************************************
+     * 4. 게임 상태 변수
+     *************************************************************************/
+    const MISSION_INTERVAL = 7.0; // 7초마다 미션 먹이 출현
+    const MISSION_DURATION = 10.0; // 10초 제한 시간
+    const TOTAL_MISSIONS = 10;
+
+    let gameState = 'START'; // START | PLAYING | ENDED
+    let score = 0;
+    let stars = 0;
+    let hearts = 3;
+    let correctCount = 0;
+
+    let missions = [];
+    let currentMissionIdx = 0;
+    let activeMission = null;
+    let missionTimer = 0;
+    let nextMissionCountdown = MISSION_INTERVAL;
+    let toastTimeout = null;
+
+    // 배경 요소 (물방울, 해초)
+    let bubbles = [];
+    let seaweeds = [];
+
+    // 플레이어 물고기
+    const fish = {
+      x: 300,
+      y: 300,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      radius: 26,
+      targetRadius: 26,
+      speed: 310,
+      tailPhase: 0,
+      invulnTimer: 0
+    };
+
+    // 뜰채 장애물
+    const net = {
+      x: 80,
+      y: 80,
+      radius: 36,
+      speed: 92,
+      angle: 0
+    };
+
+    // 먹이 & 파티클
+    let foods = [];
+    let missionFoods = [];
+    let particles = [];
+    let floatingTexts = [];
+
+    // 입력 상태 (키보드 + 포인터)
+    const keys = new Set();
+    const pointer = {
+      active: false,
+      x: 0,
+      y: 0
+    };
+
+    /*************************************************************************
+     * 5. 배경 / 먹이 초기화 함수
+     *************************************************************************/
+    function initBackground() {
+      bubbles = [];
+      for (let i = 0; i < 24; i++) {
+        bubbles.push({
+          x: Math.random() * viewW,
+          y: Math.random() * viewH,
+          r: randInt(5, 16),
+          speed: 22 + Math.random() * 36,
+          wobble: Math.random() * Math.PI * 2
+        });
+      }
+      seaweeds = [];
+      const count = Math.max(8, Math.floor(viewW / 120));
+      for (let i = 0; i < count; i++) {
+        seaweeds.push({
+          x: (i + 0.5) * (viewW / count) + randInt(-20, 20),
+          height: randInt(70, 145),
+          phase: Math.random() * Math.PI * 2,
+          color: i % 2 === 0 ? '#10b981' : '#059669'
+        });
+      }
+    }
+
+    const FOOD_TYPES = [
+      { kind: 'shrimp', color: '#fb7185' },
+      { kind: 'shell', color: '#fcd34d' },
+      { kind: 'berry', color: '#a78bfa' },
+      { kind: 'dot', color: '#67e8f9' }
+    ];
+
+    function spawnFood() {
+      const margin = 45;
+      const topSafe = 110;
+      const type = FOOD_TYPES[randInt(0, FOOD_TYPES.length - 1)];
+      foods.push({
+        x: margin + Math.random() * Math.max(100, viewW - margin * 2),
+        y: topSafe + Math.random() * Math.max(100, viewH - topSafe - margin),
+        r: randInt(11, 15),
+        kind: type.kind,
+        color: type.color,
+        bob: Math.random() * Math.PI * 2
+      });
+    }
+
+    function ensureFoods() {
+      while (foods.length < 10) {
+        spawnFood();
+      }
+    }
+
+    function spawnParticles(x, y, color, count = 12, speed = 150) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const spd = (0.4 + Math.random() * 0.8) * speed;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          r: randInt(4, 9),
+          color,
+          life: 0.6 + Math.random() * 0.35,
+          maxLife: 0.95
+        });
+      }
+    }
+
+    function addFloatingText(x, y, text, color = '#ffffff') {
+      floatingTexts.push({
+        x,
+        y,
+        text,
+        color,
+        life: 1.0,
+        maxLife: 1.0
+      });
+    }
+
+    /*************************************************************************
+     * 6. UI 업데이트 & 피드백 토스트
+     *************************************************************************/
+    function updateHUD() {
+      scoreText.textContent = `${score}점`;
+      starText.textContent = `${stars}`;
+      progressText.textContent = `${Math.min(currentMissionIdx, TOTAL_MISSIONS)}`;
+      heartsBox.innerHTML = '';
+      for (let i = 0; i < 3; i++) {
+        const span = document.createElement('span');
+        span.className = 'text-xl sm:text-2xl';
+        span.textContent = i < hearts ? '❤️' : '🤍';
+        heartsBox.appendChild(span);
+      }
+    }
+
+    function showToast(type, title, sub) {
+      if (toastTimeout) clearTimeout(toastTimeout);
+      feedbackToast.classList.remove('hidden', 'toast-active');
+      void feedbackToast.offsetWidth; // 리플로우
+
+      if (type === 'good') {
+        feedbackCard.className = 'rounded-3xl border-[6px] border-amber-300 bg-emerald-500/95 text-white px-6 py-4 text-center shadow-2xl';
+      } else if (type === 'bad') {
+        feedbackCard.className = 'rounded-3xl border-[6px] border-white bg-rose-500/95 text-white px-6 py-4 text-center shadow-2xl';
+      } else {
+        feedbackCard.className = 'rounded-3xl border-[6px] border-white bg-sky-600/95 text-white px-6 py-4 text-center shadow-2xl';
+      }
+
+      feedbackTitle.textContent = title;
+      feedbackSub.textContent = sub;
+      feedbackToast.classList.add('toast-active');
+
+      toastTimeout = setTimeout(() => {
+        feedbackToast.classList.add('hidden');
+        feedbackToast.classList.remove('toast-active');
+      }, 2800);
+    }
+
+    /*************************************************************************
+     * 7. 미션 시작 / 종료 / 정답 처리
+     *************************************************************************/
+    function startNextMission() {
+      if (currentMissionIdx >= TOTAL_MISSIONS) {
+        endGame(true);
+        return;
+      }
+      activeMission = missions[currentMissionIdx];
+      missionTimer = MISSION_DURATION;
+      missionFoods = [];
+
+      // 겹치지 않고 물고기와 너무 가깝지 않게 배치
+      const r = Math.min(54, Math.max(40, Math.min(viewW, viewH) * 0.08));
+      const topSafe = Math.max(195, viewH * 0.27);
+      const bottomSafe = 75;
+      const sideSafe = r + 24;
+
+      activeMission.choices.forEach((value) => {
+        let px = viewW / 2;
+        let py = viewH / 2;
+        let placed = false;
+        for (let attempt = 0; attempt < 80; attempt++) {
+          const cx = sideSafe + Math.random() * Math.max(80, viewW - sideSafe * 2);
+          const cy = topSafe + Math.random() * Math.max(80, viewH - topSafe - bottomSafe);
+          const distFish = Math.hypot(cx - fish.x, cy - fish.y);
+          const overlap = missionFoods.some(mf => Math.hypot(cx - mf.x, cy - mf.y) < r * 2.55);
+          if (distFish > r + fish.radius + 95 && !overlap) {
+            px = cx;
+            py = cy;
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) {
+          // 안전 분할 배치
+          const idx = missionFoods.length;
+          const total = activeMission.choices.length;
+          px = ((idx + 0.5) / total) * (viewW - sideSafe * 2) + sideSafe;
+          py = topSafe + (viewH - topSafe - bottomSafe) * 0.55;
+        }
+
+        missionFoods.push({
+          x: px,
+          y: py,
+          r,
+          value,
+          isCorrect: value === activeMission.answer,
+          bob: Math.random() * Math.PI * 2
+        });
+      });
+
+      missionQuestion.textContent = `${activeMission.a} × ${activeMission.b} = ?`;
+      timerBadge.textContent = `${Math.ceil(missionTimer)}초`;
+      timerBar.style.width = '100%';
+      missionBanner.classList.remove('hidden');
+      nextMissionChip.classList.add('hidden');
+      SoundFX.missionAppear();
+    }
+
+    function finishMission(result, chosenMF = null) {
+      const m = activeMission;
+      activeMission = null;
+      missionFoods = [];
+      missionBanner.classList.add('hidden');
+      currentMissionIdx++;
+
+      if (result === 'correct') {
+        score += 10;
+        stars += 1;
+        correctCount += 1;
+        fish.targetRadius = Math.min(54, fish.targetRadius + 4.5);
+        SoundFX.correct();
+        if (chosenMF) {
+          spawnParticles(chosenMF.x, chosenMF.y, '#fde047', 22, 210);
+          addFloatingText(chosenMF.x, chosenMF.y - 20, '+10점! ⭐', '#fef08a');
+        }
+        showToast('good', '정답이에요! 정말 잘했어요! 🎉', `${m.a} × ${m.b} = ${m.answer} (+10점, 별 +1)`);
+      } else if (result === 'wrong') {
+        score = Math.max(0, score - 5);
+        fish.targetRadius = Math.max(20, fish.targetRadius - 3.5);
+        SoundFX.wrong();
+        if (chosenMF) {
+          spawnParticles(chosenMF.x, chosenMF.y, '#fb7185', 16, 170);
+          addFloatingText(chosenMF.x, chosenMF.y - 20, '-5점', '#fecdd3');
+        }
+        showToast('bad', '아쉬워요! 다시 생각해 봐요', m.reason);
+      } else {
+        // 시간 초과
+        score = Math.max(0, score - 5);
+        fish.targetRadius = Math.max(20, fish.targetRadius - 3.5);
+        SoundFX.wrong();
+        showToast('bad', '시간이 다 됐어요! ⏰', m.reason);
+      }
+
+      updateHUD();
+
+      if (currentMissionIdx >= TOTAL_MISSIONS) {
+        setTimeout(() => {
+          if (gameState === 'PLAYING') endGame(true);
+        }, 1400);
+      } else {
+        nextMissionCountdown = MISSION_INTERVAL;
+        nextMissionChip.classList.remove('hidden');
+      }
+    }
+
+    /*************************************************************************
+     * 8. 게임 시작 / 종료
+     *************************************************************************/
+    function startGame() {
+      SoundFX.unlock();
+      score = 0;
+      stars = 0;
+      hearts = 3;
+      correctCount = 0;
+      currentMissionIdx = 0;
+      activeMission = null;
+      missionTimer = 0;
+      nextMissionCountdown = MISSION_INTERVAL;
+      missions = generateMissions();
+
+      foods = [];
+      missionFoods = [];
+      particles = [];
+      floatingTexts = [];
+      keys.clear();
+      pointer.active = false;
+
+      fish.x = viewW * 0.5;
+      fish.y = viewH * 0.6;
+      fish.vx = 0;
+      fish.vy = 0;
+      fish.angle = 0;
+      fish.radius = 26;
+      fish.targetRadius = 26;
+      fish.invulnTimer = 0;
+
+      // 뜰채는 물고기에서 멀리 떨어진 곳에서 시작
+      net.x = 70;
+      net.y = 120;
+      net.speed = 92;
+
+      initBackground();
+      ensureFoods();
+      updateHUD();
+
+      startOverlay.classList.add('hidden');
+      endOverlay.classList.add('hidden');
+      missionBanner.classList.add('hidden');
+      hud.classList.remove('hidden');
+      nextMissionChip.classList.remove('hidden');
+
+      gameState = 'PLAYING';
+      canvas.focus();
+    }
+
+    function endGame(cleared) {
+      gameState = 'ENDED';
+      hud.classList.add('hidden');
+      missionBanner.classList.add('hidden');
+      nextMissionChip.classList.add('hidden');
+      endOverlay.classList.remove('hidden');
+
+      finalScore.textContent = `${score}점`;
+      finalStars.textContent = `${stars}개`;
+      finalCorrect.textContent = `${correctCount}/${TOTAL_MISSIONS}`;
+
+      if (cleared) {
+        SoundFX.win();
+        if (correctCount >= 8) {
+          endEmoji.textContent = '👑';
+          endTitle.textContent = '곱셈구구 박사님!';
+          endMessage.textContent = `와아! ${TOTAL_MISSIONS}문제 중 ${correctCount}문제나 맞혔어요! 최고예요!`;
+        } else if (correctCount >= 5) {
+          endEmoji.textContent = '🎉';
+          endTitle.textContent = '참 잘했어요!';
+          endMessage.textContent = `${TOTAL_MISSIONS}문제 중 ${correctCount}문제 성공! 다음엔 더 많이 맞혀 봐요!`;
+        } else {
+          endEmoji.textContent = '🌟';
+          endTitle.textContent = '끝까지 도전했어요!';
+          endMessage.textContent = `${TOTAL_MISSIONS}문제 중 ${correctCount}문제 성공! 다시 해 보면 훨씬 잘할 거예요!`;
+        }
+      } else {
+        endEmoji.textContent = '💪';
+        endTitle.textContent = '뜰채에 잡혔어요!';
+        endMessage.textContent = `아쉽지만 하트가 모두 사라졌어요. 다시 도전해 볼까요?`;
+      }
+    }
+
+    /*************************************************************************
+     * 9. 입력 이벤트 (키보드 + 터치/마우스 포인터)
+     *************************************************************************/
+    const PREVENT_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ']);
+
+    window.addEventListener('keydown', (e) => {
+      if (PREVENT_KEYS.has(e.key)) e.preventDefault();
+      keys.add(e.key.toLowerCase());
+      keys.add(e.key);
+    }, { passive: false });
+
+    window.addEventListener('keyup', (e) => {
+      keys.delete(e.key.toLowerCase());
+      keys.delete(e.key);
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      SoundFX.unlock();
+      canvas.focus();
+      pointer.active = true;
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pointer.active) return;
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+    });
+
+    function stopPointer() {
+      pointer.active = false;
+    }
+    window.addEventListener('pointerup', stopPointer);
+    window.addEventListener('pointercancel', stopPointer);
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+    muteBtn.addEventListener('click', () => {
+      const m = SoundFX.toggleMute();
+      muteBtn.textContent = m ? '🔇' : '🔊';
+      canvas.focus();
+    });
+
+    /*************************************************************************
+     * 10. 업데이트 루프
+     *************************************************************************/
+    function update(dt) {
+      // 배경 물방울은 항상 움직임
+      bubbles.forEach((b) => {
+        b.y -= b.speed * dt;
+        b.x += Math.sin(b.y * 0.02 + b.wobble) * 14 * dt;
+        if (b.y < -b.r * 2) {
+          b.y = viewH + b.r * 2;
+          b.x = Math.random() * viewW;
+        }
+      });
+
+      if (gameState !== 'PLAYING') return;
+
+      // 1) 물고기 크기 부드럽게 변화
+      fish.radius += (fish.targetRadius - fish.radius) * Math.min(1, dt * 6);
+      fish.tailPhase += dt * 10;
+      if (fish.invulnTimer > 0) fish.invulnTimer = Math.max(0, fish.invulnTimer - dt);
+
+      // 2) 물고기 이동 방향 (키보드 우선, 없으면 포인터)
+      let ix = 0;
+      let iy = 0;
+      if (keys.has('ArrowLeft') || keys.has('a')) ix -= 1;
+      if (keys.has('ArrowRight') || keys.has('d')) ix += 1;
+      if (keys.has('ArrowUp') || keys.has('w')) iy -= 1;
+      if (keys.has('ArrowDown') || keys.has('s')) iy += 1;
+
+      if (ix !== 0 || iy !== 0) {
+        const len = Math.hypot(ix, iy);
+        ix /= len;
+        iy /= len;
+        fish.vx += (ix * fish.speed - fish.vx) * Math.min(1, dt * 12);
+        fish.vy += (iy * fish.speed - fish.vy) * Math.min(1, dt * 12);
+      } else if (pointer.active) {
+        const dx = pointer.x - fish.x;
+        const dy = pointer.y - fish.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 8) {
+          const factor = Math.min(1, dist / 60);
+          fish.vx += ((dx / dist) * fish.speed * factor - fish.vx) * Math.min(1, dt * 11);
+          fish.vy += ((dy / dist) * fish.speed * factor - fish.vy) * Math.min(1, dt * 11);
+        } else {
+          fish.vx *= 0.85;
+          fish.vy *= 0.85;
+        }
+      } else {
+        fish.vx *= 0.9;
+        fish.vy *= 0.9;
+      }
+
+      fish.x += fish.vx * dt;
+      fish.y += fish.vy * dt;
+
+      // 화면 경계 안으로 제한
+      const pad = fish.radius + 8;
+      fish.x = Math.max(pad, Math.min(viewW - pad, fish.x));
+      fish.y = Math.max(pad + 60, Math.min(viewH - pad, fish.y));
+
+      if (Math.hypot(fish.vx, fish.vy) > 12) {
+        fish.angle = Math.atan2(fish.vy, fish.vx);
+      }
+
+      // 3) 뜰채 천천히 추적
+      const ndx = fish.x - net.x;
+      const ndy = fish.y - net.y;
+      const ndist = Math.hypot(ndx, ndy);
+      if (ndist > 1) {
+        // 진행도에 따라 아주 살짝만 빨라짐
+        const currentNetSpeed = 86 + currentMissionIdx * 3.5;
+        net.x += (ndx / ndist) * currentNetSpeed * dt;
+        net.y += (ndy / ndist) * currentNetSpeed * dt;
+        net.angle = Math.atan2(ndy, ndx);
+      }
+
+      // 뜰채 충돌 검사
+      if (fish.invulnTimer <= 0 && ndist < fish.radius + net.radius - 10) {
+        hearts -= 1;
+        fish.invulnTimer = 2.0;
+        SoundFX.netHit();
+        spawnParticles(fish.x, fish.y, '#fda4af', 18, 190);
+        updateHUD();
+
+        // 뜰채 살짝 뒤로 밀어내기
+        if (ndist > 0.1) {
+          net.x -= (ndx / ndist) * 110;
+          net.y -= (ndy / ndist) * 110;
+        }
+
+        if (hearts <= 0) {
+          endGame(false);
+          return;
+        } else {
+          showToast('info', '앗, 뜰채에 닿았어요! 🥅', `하트가 ${hearts}개 남았어요. 조심해서 피하세요!`);
+        }
+      }
+
+      // 4) 일반 먹이 먹기 (+1점, 조금 커짐)
+      for (let i = foods.length - 1; i >= 0; i--) {
+        const f = foods[i];
+        f.bob += dt * 3;
+        if (Math.hypot(fish.x - f.x, fish.y - f.y) < fish.radius + f.r + 4) {
+          score += 1;
+          fish.targetRadius = Math.min(54, fish.targetRadius + 0.7);
+          SoundFX.eat();
+          spawnParticles(f.x, f.y, f.color, 8, 110);
+          addFloatingText(f.x, f.y - 12, '+1', '#fef08a');
+          foods.splice(i, 1);
+          updateHUD();
+        }
+      }
+      ensureFoods();
+
+      // 5) 미션 타이머 및 미션 먹이 충돌
+      if (activeMission) {
+        missionTimer -= dt;
+        const pct = Math.max(0, (missionTimer / MISSION_DURATION) * 100);
+        timerBar.style.width = `${pct}%`;
+        timerBadge.textContent = `${Math.max(0, Math.ceil(missionTimer))}초`;
+        if (missionTimer <= 3) {
+          timerBadge.classList.add('animate-pulse-fast');
+        } else {
+          timerBadge.classList.remove('animate-pulse-fast');
+        }
+
+        for (let i = 0; i < missionFoods.length; i++) {
+          const mf = missionFoods[i];
+          mf.bob += dt * 3.2;
+          if (Math.hypot(fish.x - mf.x, fish.y - mf.y) < fish.radius + mf.r - 2) {
+            finishMission(mf.isCorrect ? 'correct' : 'wrong', mf);
+            break;
+          }
+        }
+
+        if (activeMission && missionTimer <= 0) {
+          timerBadge.classList.remove('animate-pulse-fast');
+          finishMission('timeout');
+        }
+      } else {
+        nextMissionCountdown -= dt;
+        const sec = Math.max(1, Math.ceil(nextMissionCountdown));
+        nextMissionText.textContent = `다음 미션까지 ${sec}초! 작은 먹이를 냠냠 먹어요`;
+        if (nextMissionCountdown <= 0) {
+          startNextMission();
+        }
+      }
+
+      // 6) 파티클 & 플로팅 텍스트
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.94;
+        p.vy *= 0.94;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 48 * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+    }
+
+    /*************************************************************************
+     * 11. 그리기 함수
+     *************************************************************************/
+    function drawBackground(timeSec) {
+      // 밝은 바닷속 그라데이션
+      const grad = ctx.createLinearGradient(0, 0, 0, viewH);
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(0.55, '#0284c7');
+      grad.addColorStop(1, '#0369a1');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // 햇살 줄기 효과
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const rx = viewW * (0.15 + i * 0.25) + Math.sin(timeSec * 0.4 + i) * 35;
+        const rayGrad = ctx.createLinearGradient(rx, 0, rx + 80, viewH * 0.75);
+        rayGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+        rayGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = rayGrad;
+        ctx.beginPath();
+        ctx.moveTo(rx - 40, 0);
+        ctx.lineTo(rx + 60, 0);
+        ctx.lineTo(rx + 180, viewH * 0.8);
+        ctx.lineTo(rx + 10, viewH * 0.8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 모래 바닥
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.moveTo(0, viewH - 28);
+      for (let x = 0; x <= viewW; x += 60) {
+        ctx.quadraticCurveTo(x + 30, viewH - 42 + Math.sin(x * 0.02) * 8, x + 60, viewH - 28);
+      }
+      ctx.lineTo(viewW, viewH);
+      ctx.lineTo(0, viewH);
+      ctx.closePath();
+      ctx.fill();
+
+      // 해초
+      seaweeds.forEach((s) => {
+        ctx.save();
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        const sway = Math.sin(timeSec * 2 + s.phase) * 18;
+        ctx.beginPath();
+        ctx.moveTo(s.x, viewH - 18);
+        ctx.quadraticCurveTo(s.x + sway, viewH - s.height * 0.5, s.x - sway * 0.5, viewH - s.height);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // 물방울
+      bubbles.forEach((b) => {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // 반짝임
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.beginPath();
+        ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    function drawFood(f) {
+      const y = f.y + Math.sin(f.bob) * 4;
+      ctx.save();
+      ctx.translate(f.x, y);
+      ctx.fillStyle = f.color;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, f.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 작은 반짝이
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath();
+      ctx.arc(-f.r * 0.32, -f.r * 0.32, f.r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawMissionFood(mf) {
+      const y = mf.y + Math.sin(mf.bob) * 7;
+      const r = mf.r;
+      ctx.save();
+      ctx.translate(mf.x, y);
+
+      // 바깥 황금 후광
+      const glow = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.38);
+      glow.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+      glow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.38, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 진주 본체
+      const pearl = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+      pearl.addColorStop(0, '#ffffff');
+      pearl.addColorStop(0.6, '#fef3c7');
+      pearl.addColorStop(1, '#fbbf24');
+      ctx.fillStyle = pearl;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 보기 숫자 (아주 크고 선명하게)
+      ctx.fillStyle = '#0c4a6e';
+      ctx.font = `bold ${Math.round(r * 0.82)}px 'Jua', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(mf.value), 0, 3);
+
+      ctx.restore();
+    }
+
+    function drawFish() {
+      ctx.save();
+      ctx.translate(fish.x, fish.y);
+
+      // 무적 시간 깜빡임
+      if (fish.invulnTimer > 0 && Math.floor(fish.invulnTimer * 10) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
+      }
+
+      ctx.rotate(fish.angle);
+      const r = fish.radius;
+      const tailWag = Math.sin(fish.tailPhase) * (r * 0.28);
+
+      // 꼬리 지느러미
+      ctx.fillStyle = '#f97316';
+      ctx.strokeStyle = '#fff7ed';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.8, 0);
+      ctx.lineTo(-r * 1.65, -r * 0.65 + tailWag);
+      ctx.lineTo(-r * 1.65, r * 0.65 + tailWag);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 몸통
+      const bodyGrad = ctx.createRadialGradient(r * 0.2, -r * 0.2, r * 0.1, 0, 0, r * 1.2);
+      bodyGrad.addColorStop(0, '#fde047');
+      bodyGrad.addColorStop(0.55, '#fb923c');
+      bodyGrad.addColorStop(1, '#ea580c');
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.15, r * 0.88, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 줄무늬
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.25, 0, r * 0.18, r * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 눈 (항상 크게)
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(r * 0.52, -r * 0.22, r * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(r * 0.6, -r * 0.22, r * 0.13, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 눈 반짝이
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(r * 0.64, -r * 0.27, r * 0.05, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawNet() {
+      ctx.save();
+      ctx.translate(net.x, net.y);
+      ctx.rotate(net.angle);
+
+      // 뜰채 손잡이
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-net.radius, 0);
+      ctx.lineTo(-net.radius - 58, 0);
+      ctx.stroke();
+
+      // 그물망
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.55)';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, net.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 그물 격자선
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.75)';
+      ctx.lineWidth = 2;
+      for (let i = -20; i <= 20; i += 10) {
+        ctx.beginPath();
+        ctx.moveTo(i, -net.radius + 8);
+        ctx.lineTo(i, net.radius - 8);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-net.radius + 8, i);
+        ctx.lineTo(net.radius - 8, i);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function render(timeSec) {
+      drawBackground(timeSec);
+
+      if (gameState === 'PLAYING' || gameState === 'ENDED') {
+        foods.forEach(drawFood);
+        missionFoods.forEach(drawMissionFood);
+        drawNet();
+        drawFish();
+
+        // 파티클
+        particles.forEach((p) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+
+        // 점수 플로팅 텍스트
+        floatingTexts.forEach((ft) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+          ctx.fillStyle = ft.color;
+          ctx.strokeStyle = '#0c4a6e';
+          ctx.lineWidth = 4;
+          ctx.font = "bold 28px 'Jua', sans-serif";
+          ctx.textAlign = 'center';
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        });
+      }
+    }
+
+    /*************************************************************************
+     * 12. 메인 애니메이션 루프
+     *************************************************************************/
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      update(dt);
+      render(now / 1000);
+      requestAnimationFrame(loop);
+    }
+
+    window.onload = function () {
+      initBackground();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>
